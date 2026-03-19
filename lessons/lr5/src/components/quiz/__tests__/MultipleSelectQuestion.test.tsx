@@ -57,7 +57,7 @@ describe("MultipleSelectQuestion", () => {
     expect(gameStore.selectedAnswers).not.toContain(0);
   });
 
-  it("Выключение кнопок при отключении", () => {
+  it("Выглючение кнопок при отключении", () => {
     render(<MultipleSelectQuestion {...defaultProps} disabled />);
 
     const buttons = screen.getAllByRole("button");

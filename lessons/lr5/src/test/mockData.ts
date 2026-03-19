@@ -1,31 +1,28 @@
+// src/mockdata.ts
 import type { Question, QuestionResponse } from "../types/quiz";
 
+// Полный список учебных вопросов
 export const mockQuestions: Question[] = [
   {
     id: "1",
     type: "multiple-select",
-    question: "Что такое ГОЙДА!!!!?",
-    options: ["ГОЙДА!", "ГОЙДА!!", "ГОЙДА!!!", "ГОЙДА!!!!"],
-    correctAnswer: 3,
+    question: "Какой из этих языков программирования используют для фронтенда?",
+    options: ["JavaScript", "Python", "C#", "Go"],
+    correctAnswer: 0,
     difficulty: "easy",
   },
   {
     id: "2",
     type: "multiple-select",
-    question: "Как не спалиться с подиком на лекции?",
-    options: [
-      "Не брать подик",
-      "Не выдыхать",
-      "Парить под партой",
-      "Поделиться с преподом",
-    ],
-    correctAnswer: 0,
+    question: "Какие из перечисленных технологий относятся к базам данных?",
+    options: ["MySQL", "SQLite", "React", "Node.js"],
+    correctAnswer: 0, // MySQL как основной правильный, можно добавить логику фронта для нескольких правильных
     difficulty: "medium",
   },
   {
     id: "3",
     type: "essay",
-    question: "Audentes fortuna juvat, что по вашему мнению значит эта фраза?",
+    question: "Объясните, что такое REST API и зачем оно нужно.",
     correctAnswer: 0,
     difficulty: "hard",
     minLength: 50,
@@ -33,43 +30,41 @@ export const mockQuestions: Question[] = [
   },
 ];
 
+// Вопросы для отображения студенту (без правильного ответа)
 export const mockQuestionResponses: QuestionResponse[] = [
   {
     id: "1",
     type: "multiple-select",
-    question: "Что такое ГОЙДА!!!!?",
-    options: ["ГОЙДА!", "ГОЙДА!!", "ГОЙДА!!!", "ГОЙДА!!!!"],
+    question: "Какой из этих языков программирования используют для фронтенда?",
+    options: ["JavaScript", "Python", "C#", "Go"],
     difficulty: "easy",
     maxPoints: 15,
   },
   {
     id: "2",
     type: "multiple-select",
-    question: "Как не спалиться с подиком на лекции?",
-    options: [
-      "Не брать подик",
-      "Не выдыхать",
-      "Парить под партой",
-      "Поделиться с преподом",
-    ],
+    question: "Какие из перечисленных технологий относятся к базам данных?",
+    options: ["MySQL", "SQLite", "React", "Node.js"],
     difficulty: "medium",
     maxPoints: 15,
   },
 ];
 
+// Тестовый один вопрос
 export const mockSingleQuestion: Question = {
   id: "test-1",
   type: "multiple-select",
-  question: "Тестовый вопрос?",
-  options: ["Вариант 1", "Вариант 2", "Вариант 3", "Вариант 4"],
-  correctAnswer: 2,
+  question: "Какой язык используют для серверной части на Node.js?",
+  options: ["JavaScript", "Python", "Ruby", "Java"],
+  correctAnswer: 0,
   difficulty: "easy",
 };
 
+// Тестовый эссе вопрос
 export const mockEssayQuestion: Question = {
   id: "essay-1",
   type: "essay",
-  question: "Напишите эссе о Dota 2",
+  question: "Опишите преимущества использования TypeScript по сравнению с JavaScript.",
   correctAnswer: 0,
   difficulty: "hard",
   minLength: 100,
