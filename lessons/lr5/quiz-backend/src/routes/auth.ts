@@ -1,108 +1,156 @@
-// src/routes/auth.ts
 import { Hono } from 'hono'
 import { sign, verify } from 'hono/jwt'
-import { PrismaClient } from '@prisma/client'
-import { githubCodeSchema } from '../utils/validation'
+import { PrismaClient } from '@prisma/client' 
+import { githubCallbackSchema } from '../utils/validation.js'
 
+const prisma = new PrismaClient() 
 const auth = new Hono()
-const prisma = new PrismaClient()
-const JWT_SECRET = process.env.JWT_SECRET || 'secret'
 
-// Проверка JWT из Authorization header
-async function verifyToken(c: any) {
-  const authHeader = c.req.header('Authorization')
-  if (!authHeader) {
-    return { error: 'No token', status: 401 }
-  }
-
-  const token = authHeader.replace('Bearer ', '')
-
-  try {
-    const payload = await verify(token, JWT_SECRET, 'HS256')
-    return { payload } // возвращаем объект с payload
-  } catch {
-    return { error: 'Invalid token', status: 401 }
+// Mock данные
+const MOCK_USERS: Record<string, { id: string; email: string; name: string }> = {
+  'test_code': {
+    id: '12345',
+    email: 'test@example.com',
+    name: 'Test User'
+  },
+  'test_code_2': {
+    id: '67890',
+    email: 'test2@example.com',
+    name: 'Test User 2'
   }
 }
 
-// Endpoint GitHub OAuth callback
+// POST /api/auth/github/callback
 auth.post('/github/callback', async (c) => {
-  const body = await c.req.json()
-  const parsed = githubCodeSchema.safeParse(body)
-
-  if (!parsed.success) return c.json({ error: 'Invalid code' }, { status: 400 })
-  const { code } = parsed.data
-
-  let githubUser
-
-  // MOCK режим
-  if (code.startsWith('test_')) {
-    githubUser = {
-      id: '1001',
-      email: `test_${Date.now()}@example.com`,
-      name: 'Test User',
+  try {
+    const body = await c.req.json()
+    console.log('Request body:', body)
+    
+    const validation = githubCallbackSchema.safeParse(body)
+    
+    if (!validation.success) {
+      return c.json({ 
+        error: 'Validation failed', 
+        details: validation.error.issues 
+      }, 400)
     }
-  } else {
-    // REAL режим: обмен code на access token + получение данных пользователя
-    const tokenRes = await fetch('https://github.com/login/oauth/access_token', {
-      method: 'POST',
-      headers: { Accept: 'application/json' },
-      body: new URLSearchParams({
-        client_id: process.env.GITHUB_CLIENT_ID || '',
-        client_secret: process.env.GITHUB_CLIENT_SECRET || '',
-        code,
-      }),
-    })
-    const tokenData = await tokenRes.json()
-    const accessToken = tokenData.access_token
 
-    const userRes = await fetch('https://api.github.com/user', {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    })
-    const userData = await userRes.json()
+    const { code } = validation.data
+    console.log('Processing code:', code)
 
-    githubUser = {
-      id: userData.id.toString(),
-      email: userData.email || `${userData.login}@github.local`,
-      name: userData.name || userData.login,
+    let githubUser
+
+    // Mock режим для тестирования
+    if (code.startsWith('test_')) {
+      console.log('Using mock mode')
+      
+      githubUser = MOCK_USERS[code]
+      
+      if (!githubUser) {
+        githubUser = {
+          id: `mock_${Date.now()}`,
+          email: `user_${code}@example.com`,
+          name: `User ${code}`
+        }
+      }
+    } else {
+      return c.json({ 
+        error: 'Real GitHub OAuth not implemented. Use test_* codes for testing.' 
+      }, 501)
     }
+
+    
+    const user = await prisma.user.upsert({
+      where: { githubId: githubUser.id },
+      update: {
+        name: githubUser.name,
+        email: githubUser.email
+      },
+      create: {
+        githubId: githubUser.id,
+        name: githubUser.name,
+        email: githubUser.email
+      }
+    })
+
+    // Создаем JWT токен
+    const payload = {
+      sub: user.id,
+      githubId: user.githubId,
+      email: user.email,
+      exp: Math.floor(Date.now() / 1000) + 60 * 60 * 24 * 7 // 7 дней
+    }
+
+    const secret = process.env.JWT_SECRET || 'dev-secret-key'
+    const token = await sign(payload, secret)
+
+    // Возвращаем ответ
+    return c.json({
+      success: true,
+      token,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        githubId: user.githubId
+      }
+    })
+
+  } catch (error) {
+    console.error('error:', error)
+    return c.json({ 
+      success: false,
+      error: 'Internal server error',
+      message: error instanceof Error ? error.message : 'Unknown error'
+    }, 500)
   }
-
-  // upsert пользователя
-  const user = await prisma.user.upsert({
-    where: { githubId: githubUser.id },
-    update: { email: githubUser.email, name: githubUser.name },
-    create: { githubId: githubUser.id, email: githubUser.email, name: githubUser.name },
-  })
-
-  // Создаём JWT
-  const token = await sign({ sub: user.id, email: user.email }, JWT_SECRET)
-
-  return c.json({ token, user })
 })
 
-// Endpoint текущего пользователя
 auth.get('/me', async (c) => {
-  const result = await verifyToken(c)
+  try {
+    const authHeader = c.req.header('Authorization')
+    
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return c.json({ 
+        success: false,
+        error: 'Unauthorized',
+        message: 'Missing or invalid Authorization header'
+      }, 401)
+    }
 
-  if (result.error) {
-    return c.json({ error: result.error }, { status: result.status })
+    const token = authHeader.split(' ')[1]
+
+    const secret = process.env.JWT_SECRET || 'dev-secret-key'
+    const payload = await verify(token, secret, 'HS256')
+
+    const user = await prisma.user.findUnique({
+      where: { id: payload.sub as string }
+    })
+
+    if (!user) {
+      return c.json({ 
+        success: false,
+        error: 'User not found'
+      }, 404)
+    }
+
+    return c.json({
+      success: true,
+      user: {
+        id: user.id,
+        email: user.email,
+        name: user.name,
+        githubId: user.githubId
+      }
+    })
+
+  } catch (error) {
+    return c.json({ 
+      success: false,
+      error: 'Unauthorized',
+      message: 'Invalid token'
+    }, 401)
   }
-
-  const payload = result.payload
-  if (!payload?.sub) {
-    return c.json({ error: 'Invalid token payload' }, { status: 401 })
-  }
-
-  const user = await prisma.user.findUnique({
-    where: { id: payload.sub as string },
-  })
-
-  if (!user) {
-    return c.json({ error: 'User not found' }, { status: 404 })
-  }
-
-  return c.json({ user })
 })
 
 export default auth
